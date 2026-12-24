@@ -36,7 +36,7 @@ export const SITE_CONFIG = {
   gifts: [
     {
       id: 'deeksha',
-      name: 'Deeksha',
+      name: 'Kanisha',
       route: '/deeksha',
       tag: 'Her Eyes',
       subtitle: 'ASCII eyes & ultra-detailed Love Letter Portrait',
@@ -110,8 +110,8 @@ export const SITE_CONFIG = {
     ],
   },
 
-  // Video shown on Deeksha's ASCII Eyes page (copied from ../eyes/eee.mp4)
-  eyesVideos: [{ id: 'eee', label: 'eee.mp4', src: '/media/eee.mp4' }],
+  // Image transformed into the Color/Mono ASCII Eyes and Love Letter portraits
+  eyesImage: { label: 'Kanisha Eyes', src: '/media/kanisha-eyes.jpeg' },
 
   // Nishant's surprise sequence after the Love Words Flower finishes blooming
   nishantSurprise: {
