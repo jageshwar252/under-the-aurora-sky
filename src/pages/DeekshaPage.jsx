@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Eye, Pause, Play, RotateCcw, SlidersHorizontal, Upload } from 'lucide-react'
+import { Download, Eye, RotateCcw, SlidersHorizontal, Upload } from 'lucide-react'
 import { SITE_CONFIG } from '../config/siteConfig'
 import BackButton from '../components/BackButton'
 import SnowOverlay from '../components/SnowOverlay'
@@ -112,7 +112,7 @@ function buildDetailedWordGrid(w, h, detailLevel) {
  *   "I love you" -> "Te amo" -> more love words in 12 languages -> morphing into her eyes!
  */
 export default function DeekshaPage() {
-  const videoRef = useRef(null)
+  const eyesImageRef = useRef(null)
   const asciiCanvasRef = useRef(null)
   const letterCanvasRef = useRef(null)
   const sampleCanvasRef = useRef(null)
@@ -125,13 +125,12 @@ export default function DeekshaPage() {
   const introStartRef = useRef(performance.now())
   const skipIntroRef = useRef(false)
 
-  const videoSrc = SITE_CONFIG.eyesVideos[0].src
+  const eyesImageSrc = SITE_CONFIG.eyesImage?.src ?? '/media/kanisha-eyes.jpeg'
   const [mode, setMode] = useState('color') // 'color' | 'mono' | 'love'
-  const [cols, setCols] = useState(125)
+  const [cols, setCols] = useState(145)
   const [letterDetail, setLetterDetail] = useState(2) // 1..3
   const [photoGlow, setPhotoGlow] = useState(18)
   const [fullColor, setFullColor] = useState(false)
-  const [isPlaying, setIsPlaying] = useState(true)
   const [isLoaded, setIsLoaded] = useState(false)
   const [usingCustomPhoto, setUsingCustomPhoto] = useState(false)
   const [introDone, setIntroDone] = useState(false)
@@ -158,9 +157,9 @@ export default function DeekshaPage() {
   // Render ASCII Eyes (Color or Mono)
   useEffect(() => {
     if (mode === 'love') return
-    const video = videoRef.current
+    const eyesImage = eyesImageRef.current
     const canvas = asciiCanvasRef.current
-    if (!video || !canvas) return
+    if (!eyesImage || !canvas) return
 
     if (!sampleCanvasRef.current) {
       sampleCanvasRef.current = document.createElement('canvas')
@@ -194,16 +193,17 @@ export default function DeekshaPage() {
       ctx.fillStyle = '#04050c'
       ctx.fillRect(0, 0, w, h)
 
-      if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      if (eyesImage.complete && eyesImage.naturalWidth > 0 && eyesImage.naturalHeight > 0) {
         if (!isLoadedRef.current) {
           isLoadedRef.current = true
           setIsLoaded(true)
         }
 
-        const vw = video.videoWidth
-        const vh = video.videoHeight
+        const vw = eyesImage.naturalWidth
+        const vh = eyesImage.naturalHeight
         const charAspect = 0.56
-        const targetCols = w < 520 ? Math.min(cols, 95) : cols
+        // Preserve enough samples for eyes, lashes, and facial contours even on phones.
+        const targetCols = w < 520 ? Math.min(cols, 115) : cols
         const cellWFit = (w * 0.96) / targetCols
         const cellHFit = cellWFit / charAspect
         let rows = Math.max(12, Math.round((vh / vw) * targetCols * charAspect))
@@ -223,25 +223,49 @@ export default function DeekshaPage() {
 
         sample.width = renderCols
         sample.height = rows
-        sCtx.drawImage(video, 0, 0, renderCols, rows)
+        // Give the character map a little more separation before reading its pixels.
+        sCtx.filter = 'contrast(1.24) saturate(1.14) brightness(1.05)'
+        sCtx.drawImage(eyesImage, 0, 0, renderCols, rows)
+        sCtx.filter = 'none'
         const data = sCtx.getImageData(0, 0, renderCols, rows).data
 
         const isMono = mode === 'mono'
-        let minL = 255
-        let maxL = 0
-        if (isMono) {
-          for (let i = 0; i < data.length; i += 4) {
-            const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
-            if (lum < minL) minL = lum
-            if (lum > maxL) maxL = lum
-          }
+        const tones = new Float32Array(renderCols * rows)
+        const histogram = new Uint32Array(256)
+        for (let pixel = 0; pixel < tones.length; pixel++) {
+          const i = pixel * 4
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
+          tones[pixel] = lum
+          histogram[Math.round(lum)]++
         }
-        const span = Math.max(1, maxL - minL)
+
+        // Ignore extreme pixels when stretching contrast: a single bright highlight or
+        // deep shadow should not make the rest of Kanisha's face look flat.
+        const percentile = (fraction) => {
+          const target = tones.length * fraction
+          let count = 0
+          for (let tone = 0; tone < histogram.length; tone++) {
+            count += histogram[tone]
+            if (count >= target) return tone
+          }
+          return 255
+        }
+        const lowTone = percentile(0.025)
+        const highTone = Math.max(lowTone + 1, percentile(0.975))
+        const toneSpan = highTone - lowTone
 
         const fontSize = Math.max(5.5, Math.ceil(cellH * 1.05))
         ctx.font = `700 ${fontSize}px "JetBrains Mono", "Courier New", monospace`
         ctx.textBaseline = 'top'
         const maxIdx = ASCII_CHARS.length - 1
+
+        // A faint, soft portrait foundation keeps delicate eye details readable while
+        // leaving the artwork unmistakably made of ASCII characters.
+        ctx.save()
+        ctx.globalAlpha = isMono ? 0.075 : 0.11
+        ctx.filter = isMono ? 'grayscale(1) contrast(1.2)' : 'contrast(1.12) saturate(1.08)'
+        ctx.drawImage(eyesImage, startX, startY, totalW, totalH)
+        ctx.restore()
 
         for (let y = 0; y < rows; y++) {
           const py = startY + y * cellH
@@ -250,19 +274,27 @@ export default function DeekshaPage() {
             const r = data[i]
             const g = data[i + 1]
             const b = data[i + 2]
-            let lum = 0.299 * r + 0.587 * g + 0.114 * b
-            if (isMono) lum = ((lum - minL) / span) * 255
-            const idx = Math.min(maxIdx, Math.max(0, Math.floor((lum / 255) * maxIdx)))
+            const pixel = y * renderCols + x
+            const lum = tones[pixel]
+            const left = tones[y * renderCols + Math.max(0, x - 1)]
+            const right = tones[y * renderCols + Math.min(renderCols - 1, x + 1)]
+            const above = tones[Math.max(0, y - 1) * renderCols + x]
+            const below = tones[Math.min(rows - 1, y + 1) * renderCols + x]
+            const localAverage = (left + right + above + below) * 0.25
+            const detailedTone = Math.max(0, Math.min(255, lum + (lum - localAverage) * 0.7))
+            const normalizedTone = Math.max(0, Math.min(255, ((detailedTone - lowTone) / toneSpan) * 255))
+            const idx = Math.min(maxIdx, Math.max(0, Math.floor((normalizedTone / 255) * maxIdx)))
             const ch = ASCII_CHARS[idx]
             if (ch === ' ') continue
 
             if (!isMono) {
-              const rr = Math.min(255, Math.round(r * 1.2 + 12))
-              const gg = Math.min(255, Math.round(g * 1.15 + 10))
-              const bb = Math.min(255, Math.round(b * 1.18 + 14))
+              const lift = 0.78 + (normalizedTone / 255) * 0.36
+              const rr = Math.min(255, Math.round(r * lift + 10))
+              const gg = Math.min(255, Math.round(g * lift + 8))
+              const bb = Math.min(255, Math.round(b * lift + 12))
               ctx.fillStyle = `rgb(${rr},${gg},${bb})`
             } else {
-              const shade = Math.min(255, Math.round(145 + (lum / 255) * 110))
+              const shade = Math.min(255, Math.round(105 + (normalizedTone / 255) * 150))
               ctx.fillStyle = `rgb(${shade},${shade},${shade})`
             }
             ctx.fillText(ch, startX + x * cellW, py)
@@ -284,9 +316,9 @@ export default function DeekshaPage() {
   // Render Love Letter Portrait + Opening Word Assembly Animation
   useEffect(() => {
     if (mode !== 'love') return
-    const video = videoRef.current
+    const eyesImage = eyesImageRef.current
     const canvas = letterCanvasRef.current
-    if (!video || !canvas) return
+    if (!eyesImage || !canvas) return
 
     if (!letterSampleCanvasRef.current) {
       letterSampleCanvasRef.current = document.createElement('canvas')
@@ -329,12 +361,10 @@ export default function DeekshaPage() {
         setIntroDone(true)
       }
 
-      const sourceImg = usingCustomPhoto && customImgRef.current ? customImgRef.current : null
-      const sourceW = sourceImg ? sourceImg.naturalWidth : video.videoWidth
-      const sourceH = sourceImg ? sourceImg.naturalHeight : video.videoHeight
-      const ready = sourceImg
-        ? sourceImg.complete && sourceW > 0
-        : video.readyState >= 2 && sourceW > 0 && sourceH > 0
+      const sourceImg = usingCustomPhoto && customImgRef.current ? customImgRef.current : eyesImage
+      const sourceW = sourceImg.naturalWidth
+      const sourceH = sourceImg.naturalHeight
+      const ready = sourceImg.complete && sourceW > 0 && sourceH > 0
 
       // 1) Draw the portrait made of love words (flies into place during 5.2s -> 9.0s)
       if (ready && elapsed > 4.6) {
@@ -368,7 +398,7 @@ export default function DeekshaPage() {
         sample.width = dw
         sample.height = dh
         sCtx.filter = 'contrast(1.18) brightness(1.06) saturate(1.12)'
-        sCtx.drawImage(sourceImg || video, 0, 0, dw, dh)
+        sCtx.drawImage(sourceImg, 0, 0, dw, dh)
         sCtx.filter = 'none'
         const pixels = sCtx.getImageData(0, 0, dw, dh).data
 
@@ -523,34 +553,6 @@ export default function DeekshaPage() {
     }
   }, [mode, usingCustomPhoto, letterDetail, photoGlow, fullColor, introDone])
 
-  useEffect(() => {
-    const video = videoRef.current
-    if (!video) return
-    video.muted = true
-    video.defaultMuted = true
-    const tryPlay = () => {
-      video
-        .play()
-        .then(() => setIsPlaying(true))
-        .catch(() => {})
-    }
-    tryPlay()
-    video.addEventListener('canplay', tryPlay, { once: true })
-    return () => video.removeEventListener('canplay', tryPlay)
-  }, [])
-
-  const togglePlay = () => {
-    const video = videoRef.current
-    if (!video) return
-    if (video.paused) {
-      video.play().catch(() => {})
-      setIsPlaying(true)
-    } else {
-      video.pause()
-      setIsPlaying(false)
-    }
-  }
-
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -594,21 +596,11 @@ export default function DeekshaPage() {
     <main className="relative flex h-[100dvh] w-full flex-col overflow-hidden bg-[#04050c] text-white">
       <SnowOverlay count={14} />
 
-      <video
-        ref={videoRef}
-        src={videoSrc}
-        loop
-        muted
-        playsInline
-        autoPlay
-        preload="auto"
-        onPlay={() => setIsPlaying(true)}
-        onPause={() => setIsPlaying(false)}
-        onLoadedData={() => {
-          isLoadedRef.current = true
-          setIsLoaded(true)
-        }}
-        onCanPlay={() => {
+      <img
+        ref={eyesImageRef}
+        src={eyesImageSrc}
+        alt="Kanisha's eyes"
+        onLoad={() => {
           isLoadedRef.current = true
           setIsLoaded(true)
         }}
@@ -661,7 +653,7 @@ export default function DeekshaPage() {
                     }}
                     className="rounded-full border border-white/25 bg-black/60 px-2.5 py-1 text-[10px] font-semibold text-christmas-gold backdrop-blur-md hover:bg-white/15"
                   >
-                    Use Eyes Video
+                    Use Kanisha Eyes
                   </button>
                 )}
               </div>
@@ -721,18 +713,6 @@ export default function DeekshaPage() {
               <Download className="h-3.5 w-3.5 text-christmas-gold" />
             </button>
 
-            <button
-              type="button"
-              onClick={togglePlay}
-              className="festive-glass inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-xs font-semibold text-white transition hover:scale-105 sm:px-3.5"
-            >
-              {isPlaying ? (
-                <Pause className="h-3.5 w-3.5 text-christmas-gold" />
-              ) : (
-                <Play className="h-3.5 w-3.5 text-christmas-gold" />
-              )}
-              <span className="hidden sm:inline">{isPlaying ? 'Pause' : 'Play'}</span>
-            </button>
           </div>
         }
       />
@@ -771,8 +751,8 @@ export default function DeekshaPage() {
               <span>Detail</span>
               <input
                 type="range"
-                min={70}
-                max={175}
+                min={90}
+                max={210}
                 step={5}
                 value={cols}
                 onChange={(e) => setCols(Number(e.target.value))}
