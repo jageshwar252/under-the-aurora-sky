@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Production build
+dist/
+dist-ssr/
+
+# Local environment & Vercel link state
+.env
+.env.*
+!.env.example
+.vercel/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
