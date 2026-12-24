@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Gift, Heart, Music, Sparkles, TreePine, X } from 'lucide-react'
+import { Gift, Heart, Music, Pause, Play, Sparkles, TreePine, Volume2, X } from 'lucide-react'
 import { SITE_CONFIG } from '../config/siteConfig'
 import BackButton from '../components/BackButton'
 import SnowOverlay from '../components/SnowOverlay'
 import RomanticCanvasBg from '../components/RomanticCanvasBg'
 
 const STORAGE_KEY = 'nishant_one_word_answer'
+const SONG_SRC = '/media/kanisha-song.mp3'
 
 /**
  * Nishant's Gift — Step 4: "How I describe you"
@@ -16,6 +17,7 @@ const STORAGE_KEY = 'nishant_one_word_answer'
  */
 export default function HowIDescribeYouPage() {
   const { howIDescribeYou, revealImage, revealName } = SITE_CONFIG.nishantSurprise
+  const audioRef = useRef(null)
   const [savedWord] = useState(() => {
     try {
       return localStorage.getItem(STORAGE_KEY) || ''
@@ -26,6 +28,33 @@ export default function HowIDescribeYouPage() {
 
   const [isOpen, setIsOpen] = useState(false)
   const [visibleLines, setVisibleLines] = useState(0)
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false)
+
+  const playSong = (fromStart = false) => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (fromStart) audio.currentTime = 0
+    audio.play().then(() => setIsAudioPlaying(true)).catch(() => setIsAudioPlaying(false))
+  }
+
+  const closeLyrics = () => {
+    const audio = audioRef.current
+    if (audio) {
+      audio.pause()
+      audio.currentTime = 0
+    }
+    setIsAudioPlaying(false)
+    setIsOpen(false)
+  }
+
+  const toggleSong = () => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (audio.paused) playSong()
+    else audio.pause()
+  }
+
+  useEffect(() => () => audioRef.current?.pause(), [])
 
   // Reveal song lyrics softly line-by-line once the gift box opens
   useEffect(() => {
@@ -43,6 +72,14 @@ export default function HowIDescribeYouPage() {
 
   return (
     <main className="relative h-[100dvh] w-full overflow-x-hidden overflow-y-auto bg-[radial-gradient(circle_at_50%_20%,#1e2d4d_0%,#15102b_48%,#06030d_100%)] text-white">
+      <audio
+        ref={audioRef}
+        src={SONG_SRC}
+        preload="metadata"
+        onPlay={() => setIsAudioPlaying(true)}
+        onPause={() => setIsAudioPlaying(false)}
+        onEnded={() => setIsAudioPlaying(false)}
+      />
       <div className="relative flex min-h-full w-full flex-col items-center justify-center px-4 pb-14 pt-20">
         {/* Ambient aurora & rose glow */}
         <div
@@ -85,7 +122,10 @@ export default function HowIDescribeYouPage() {
           {/* Interactive animated Gift Box */}
           <button
             type="button"
-            onClick={() => setIsOpen(true)}
+            onClick={() => {
+              setIsOpen(true)
+              playSong(true)
+            }}
             className="group relative mt-10 flex flex-col items-center focus:outline-none"
             aria-label="Open gift box to reveal song lyrics"
           >
@@ -129,7 +169,7 @@ export default function HowIDescribeYouPage() {
         {isOpen && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md sm:p-5"
-            onClick={() => setIsOpen(false)}
+            onClick={closeLyrics}
           >
             <div
               onClick={(e) => e.stopPropagation()}
@@ -137,7 +177,7 @@ export default function HowIDescribeYouPage() {
             >
               <button
                 type="button"
-                onClick={() => setIsOpen(false)}
+                onClick={closeLyrics}
                 aria-label="Close popup"
                 className="absolute right-4 top-4 flex h-8 w-8 items-center justify-center rounded-full border border-white/20 bg-black/40 text-white/80 backdrop-blur-md transition hover:bg-white/15 hover:text-white"
               >
@@ -190,10 +230,24 @@ export default function HowIDescribeYouPage() {
               <div className="mt-6 flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => setVisibleLines(0)}
+                  onClick={toggleSong}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/55 bg-amber-200/15 px-4 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-200/25"
+                >
+                  {isAudioPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  <span>{isAudioPlaying ? 'Pause Song' : 'Play Song'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVisibleLines(0)
+                    playSong(true)
+                  }}
                   className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
                 >
-                  Replay Lyrics
+                  <span className="inline-flex items-center gap-1.5">
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Replay Song &amp; Lyrics
+                  </span>
                 </button>
                 <Link
                   to="/memories"
