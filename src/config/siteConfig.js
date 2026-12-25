@@ -15,11 +15,14 @@ export const SITE_CONFIG = {
   tree: {
     // Every branch & twig is written using these phrases
     words: [
-      'I love you Kanisha',
-      'Merry Christmas ♥',
-      'Forever Yours',
-      'Under the Aurora',
-      'Always Us ♥',
+      'I love you, Deeksha ♥',
+      'I love you, Deeksha ♡',
+      'I love you, Deeksha 💗',
+      'I love you, Deeksha 💖',
+      'I love you, Deeksha 💕',
+      'Te amo, Deeksha ♥',
+      'Always us ♥',
+      'Forever ♥',
     ],
     height: 4.4,
     radius: 1.78,
